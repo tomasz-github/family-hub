@@ -1,0 +1,6 @@
+{
+  "name": "Rodzinna Arena TV",
+  "description": "Wieloosobowa gra rodzinna na Smart TV i telefony przez kod QR — tabliczka mnożenia na czas oraz zgadywanie nut na pięciolinii C-dur.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
