@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ClientMessage,
   GameMode,
-  NoteLetter,
   PlayerAvatar,
   PublicRoomState,
   ServerMessage,
@@ -249,7 +248,7 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
   }, [send]);
 
   const submitAnswer = useCallback(
-    (questionIndex: number, answer: number | NoteLetter) => {
+    (questionIndex: number, answer: number | string) => {
       send({ type: 'player:answer', questionIndex, answer });
     },
     [send],

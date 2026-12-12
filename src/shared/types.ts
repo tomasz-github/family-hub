@@ -1,5 +1,11 @@
-export type GameMode = 'MULTIPLICATION' | 'MUSIC_NOTES' | 'TOURNAMENT';
-export type MinigameType = 'MULTIPLICATION' | 'MUSIC_NOTES';
+import type { RoadSignCode } from './roadSigns.ts';
+
+export type GameMode =
+  | 'MULTIPLICATION'
+  | 'MUSIC_NOTES'
+  | 'ROAD_SIGNS'
+  | 'TOURNAMENT';
+export type MinigameType = 'MULTIPLICATION' | 'MUSIC_NOTES' | 'ROAD_SIGNS';
 export type RoomPhase =
   | 'LOBBY'
   | 'QUESTION'
@@ -82,14 +88,32 @@ export interface MusicNoteQuestionPublic {
   firstCorrectElapsedMs?: number | null;
 }
 
-export type QuestionPublic = MultiplicationQuestionPublic | MusicNoteQuestionPublic;
+export interface RoadSignQuestionPublic {
+  index: number;
+  total: number;
+  minigame: 'ROAD_SIGNS';
+  durationMs: number;
+  startedAt: number;
+  endsAt: number;
+  signCode: RoadSignCode;
+  options: string[];
+  correctAnswer?: string;
+  firstCorrectPlayerId?: string | null;
+  firstCorrectPlayerName?: string | null;
+  firstCorrectElapsedMs?: number | null;
+}
+
+export type QuestionPublic =
+  | MultiplicationQuestionPublic
+  | MusicNoteQuestionPublic
+  | RoadSignQuestionPublic;
 
 export interface PublicRoomState {
   code: string;
   phase: RoomPhase;
   selectedMode: GameMode;
   activeMinigame: MinigameType | null;
-  tournamentStage: 1 | 2 | null;
+  tournamentStage: 1 | 2 | 3 | null;
   hostPlayerId: string | null;
   expectedPlayers: number | null;
   allPlayersJoined: boolean;
@@ -110,7 +134,7 @@ export type ClientMessage =
   | { type: 'host:start_game'; resetScores?: boolean }
   | { type: 'host:next_stage' }
   | { type: 'host:return_to_lobby'; resetScores?: boolean }
-  | { type: 'player:answer'; questionIndex: number; answer: number | NoteLetter }
+  | { type: 'player:answer'; questionIndex: number; answer: number | string }
   | { type: 'ping' };
 
 export type ServerMessage =

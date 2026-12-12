@@ -20,6 +20,8 @@ import type {
   ServerMessage,
 } from './src/shared/types.ts';
 import { NOTE_LETTERS, PLAYER_COLORS } from './src/shared/types.ts';
+import type { RoadSignCode, RoadSignDef } from './src/shared/roadSigns.ts';
+import { POLISH_ROAD_SIGNS } from './src/shared/roadSigns.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +70,15 @@ type InternalQuestion =
       frequencyHz: number;
       options: NoteLetter[];
       correctAnswer: NoteLetter;
+    }
+  | {
+      index: number;
+      total: number;
+      minigame: 'ROAD_SIGNS';
+      durationMs: number;
+      signCode: RoadSignCode;
+      options: string[];
+      correctAnswer: string;
     };
 
 interface InternalPlayer {
@@ -94,7 +105,7 @@ interface InternalRoom {
   phase: RoomPhase;
   selectedMode: GameMode;
   activeMinigame: MinigameType | null;
-  tournamentStage: 1 | 2 | null;
+  tournamentStage: 1 | 2 | 3 | null;
   hostPlayerId: string | null;
   expectedPlayers: number | null;
   players: Map<string, InternalPlayer>;
@@ -232,6 +243,40 @@ function generateMusicQuestions(): InternalQuestion[] {
   }));
 }
 
+function buildRoadSignDistractors(target: RoadSignDef): string[] {
+  const sameCategory = shuffle(
+    POLISH_ROAD_SIGNS.filter(
+      (s) => s.code !== target.code && s.category === target.category,
+    ),
+  );
+  const otherCategory = shuffle(
+    POLISH_ROAD_SIGNS.filter(
+      (s) => s.code !== target.code && s.category !== target.category,
+    ),
+  );
+  const distractors: string[] = [];
+  for (const candidate of [...sameCategory, ...otherCategory]) {
+    if (candidate.name !== target.name && !distractors.includes(candidate.name)) {
+      distractors.push(candidate.name);
+      if (distractors.length === 3) break;
+    }
+  }
+  return shuffle([target.name, ...distractors]);
+}
+
+function generateRoadSignsQuestions(): InternalQuestion[] {
+  const chosen = shuffle(POLISH_ROAD_SIGNS).slice(0, 10);
+  return chosen.map((sign, idx) => ({
+    index: idx + 1,
+    total: 10,
+    minigame: 'ROAD_SIGNS',
+    durationMs: 12_000,
+    signCode: sign.code,
+    options: buildRoadSignDistractors(sign),
+    correctAnswer: sign.name,
+  }));
+}
+
 function clearRoomTimers(room: InternalRoom): void {
   if (room.questionTimer) {
     clearTimeout(room.questionTimer);
@@ -297,7 +342,7 @@ function toPublicState(room: InternalRoom): PublicRoomState {
         ...(reveal ? { correctAnswer: q.correctAnswer } : {}),
         ...revealMeta,
       };
-    } else {
+    } else if (q.minigame === 'MUSIC_NOTES') {
       currentQuestion = {
         index: q.index,
         total: q.total,
@@ -309,6 +354,19 @@ function toPublicState(room: InternalRoom): PublicRoomState {
         frequencyHz: q.frequencyHz,
         options: q.options,
         ...(reveal ? { correctAnswer: q.correctAnswer, correctNoteId: q.noteId } : {}),
+        ...revealMeta,
+      };
+    } else {
+      currentQuestion = {
+        index: q.index,
+        total: q.total,
+        minigame: 'ROAD_SIGNS',
+        durationMs: q.durationMs,
+        startedAt: room.questionStartedAt,
+        endsAt: room.questionEndsAt,
+        signCode: q.signCode,
+        options: q.options,
+        ...(reveal ? { correctAnswer: q.correctAnswer } : {}),
         ...revealMeta,
       };
     }
@@ -414,7 +472,10 @@ function finishQuestion(room: InternalRoom): void {
 
 function finishMinigameStage(room: InternalRoom): void {
   clearRoomTimers(room);
-  if (room.selectedMode === 'TOURNAMENT' && room.tournamentStage === 1) {
+  if (
+    room.selectedMode === 'TOURNAMENT' &&
+    (room.tournamentStage === 1 || room.tournamentStage === 2)
+  ) {
     room.phase = 'ROUND_SUMMARY';
   } else {
     room.phase = 'FINAL_PODIUM';
@@ -422,14 +483,20 @@ function finishMinigameStage(room: InternalRoom): void {
   broadcastRoomState(room);
 }
 
-function startMinigameStage(room: InternalRoom, minigame: MinigameType, stage: 1 | 2 | null): void {
+function startMinigameStage(
+  room: InternalRoom,
+  minigame: MinigameType,
+  stage: 1 | 2 | 3 | null,
+): void {
   clearRoomTimers(room);
   room.activeMinigame = minigame;
   room.tournamentStage = stage;
   room.questions =
     minigame === 'MULTIPLICATION'
       ? generateMultiplicationQuestions()
-      : generateMusicQuestions();
+      : minigame === 'MUSIC_NOTES'
+        ? generateMusicQuestions()
+        : generateRoadSignsQuestions();
   startQuestion(room, 0);
 }
 
@@ -770,6 +837,8 @@ function handleMessage(ws: WebSocket, raw: string): void {
       startMinigameStage(room, 'MULTIPLICATION', null);
     } else if (room.selectedMode === 'MUSIC_NOTES') {
       startMinigameStage(room, 'MUSIC_NOTES', null);
+    } else if (room.selectedMode === 'ROAD_SIGNS') {
+      startMinigameStage(room, 'ROAD_SIGNS', null);
     } else {
       startMinigameStage(room, 'MULTIPLICATION', 1);
     }
@@ -779,7 +848,11 @@ function handleMessage(ws: WebSocket, raw: string): void {
   if (msg.type === 'host:next_stage') {
     if (room.hostPlayerId !== player.id) return;
     if (room.phase !== 'ROUND_SUMMARY') return;
-    startMinigameStage(room, 'MUSIC_NOTES', 2);
+    if (room.tournamentStage === 1) {
+      startMinigameStage(room, 'MUSIC_NOTES', 2);
+    } else if (room.tournamentStage === 2) {
+      startMinigameStage(room, 'ROAD_SIGNS', 3);
+    }
     return;
   }
 
@@ -804,8 +877,10 @@ function handleMessage(ws: WebSocket, raw: string): void {
     let isCorrect = false;
     if (q.minigame === 'MULTIPLICATION') {
       isCorrect = Number(msg.answer) === q.correctAnswer;
-    } else {
+    } else if (q.minigame === 'MUSIC_NOTES') {
       isCorrect = String(msg.answer).toUpperCase() === q.correctAnswer;
+    } else {
+      isCorrect = String(msg.answer) === q.correctAnswer;
     }
 
     player.lastCorrect = isCorrect;

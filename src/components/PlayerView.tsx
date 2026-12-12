@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Signpost,
   Sparkles,
   Trophy,
   Tv,
@@ -18,7 +19,6 @@ import {
 } from 'lucide-react';
 import type {
   GameMode,
-  NoteLetter,
   PlayerAvatar,
   PublicRoomState,
 } from '../shared/types.ts';
@@ -43,7 +43,7 @@ interface PlayerViewProps {
   onStartGame: (resetScores?: boolean) => void;
   onNextStage: () => void;
   onReturnToLobby: (resetScores?: boolean) => void;
-  onSubmitAnswer: (questionIndex: number, answer: number | NoteLetter) => void;
+  onSubmitAnswer: (questionIndex: number, answer: number | string) => void;
   onLeave: () => void;
   onSwitchToTv: () => void;
   onClearError: () => void;
@@ -53,7 +53,7 @@ const MODE_OPTIONS: {
   id: GameMode;
   title: string;
   desc: string;
-  icon: 'math' | 'music' | 'tournament';
+  icon: 'math' | 'music' | 'signs' | 'tournament';
 }[] = [
   {
     id: 'MULTIPLICATION',
@@ -68,9 +68,15 @@ const MODE_OPTIONS: {
     icon: 'music',
   },
   {
+    id: 'ROAD_SIGNS',
+    title: 'Znaki drogowe (30 najważniejszych)',
+    desc: '10 pytań · znaki ostrzegawcze, zakazu, nakazu, info · 12 s',
+    icon: 'signs',
+  },
+  {
     id: 'TOURNAMENT',
-    title: 'Wielki Turniej (obie gry)',
-    desc: 'Najpierw Tabliczka mnożenia, potem Zgadnij nutę',
+    title: 'Wielki Turniej (3 gry)',
+    desc: 'Tabliczka mnożenia, Nuty C-dur oraz Znaki drogowe',
     icon: 'tournament',
   },
 ];
@@ -99,7 +105,7 @@ export function PlayerView({
   const [confirmReset, setConfirmReset] = useState(false);
   const [localSelectedQuestion, setLocalSelectedQuestion] = useState<{
     index: number;
-    answer: number | NoteLetter;
+    answer: number | string;
   } | null>(null);
 
   useEffect(() => {
@@ -149,7 +155,7 @@ export function PlayerView({
     onJoin(roomInput.trim().toUpperCase(), nameInput.trim(), avatarInput);
   };
 
-  const handlePickAnswer = (answer: number | NoteLetter) => {
+  const handlePickAnswer = (answer: number | string) => {
     if (!currentQuestion || roomState?.phase !== 'QUESTION') return;
     if (me?.answeredCurrent) return;
     if (
@@ -539,6 +545,8 @@ export function PlayerView({
                               <Calculator className="w-6 h-6" />
                             ) : opt.icon === 'music' ? (
                               <Music className="w-6 h-6" />
+                            ) : opt.icon === 'signs' ? (
+                              <Signpost className="w-6 h-6" />
                             ) : (
                               <Sparkles className="w-6 h-6" />
                             )}
@@ -697,13 +705,22 @@ export function PlayerView({
                         : '?'}
                     </div>
                   </div>
-                ) : (
+                ) : currentQuestion.minigame === 'MUSIC_NOTES' ? (
                   <div>
                     <p className="text-sm font-semibold text-slate-700">
                       Spójrz na pięciolinię na telewizorze
                     </p>
                     <p className="text-xs text-slate-500 mt-1">
                       Wybierz odpowiednią nutę w tonacji C-dur (C–H)
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-sm font-semibold text-slate-700">
+                      Spójrz na znak drogowy na telewizorze
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Wybierz właściwe znaczenie znaku (im szybciej, tym więcej pkt)
                     </p>
                   </div>
                 )}
@@ -737,7 +754,9 @@ export function PlayerView({
                     <span className="font-mono-num">
                       {currentQuestion.minigame === 'MULTIPLICATION'
                         ? currentQuestion.correctAnswer
-                        : `${currentQuestion.correctAnswer} (${currentQuestion.correctNoteId})`}
+                        : currentQuestion.minigame === 'MUSIC_NOTES'
+                          ? `${currentQuestion.correctAnswer} (${currentQuestion.correctNoteId})`
+                          : `${currentQuestion.correctAnswer} (${currentQuestion.signCode})`}
                     </span>
                   </p>
                   <p className="text-xs text-slate-600 pt-1">
@@ -780,7 +799,7 @@ export function PlayerView({
                     );
                   })}
                 </div>
-              ) : (
+              ) : currentQuestion.minigame === 'MUSIC_NOTES' ? (
                 <div className="space-y-3 pb-2">
                   <div className="grid grid-cols-4 gap-2.5">
                     {NOTE_LETTERS.slice(0, 4).map((note) => (
@@ -807,6 +826,29 @@ export function PlayerView({
                     ))}
                   </div>
                 </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2">
+                  {currentQuestion.options.map((opt, idx) => {
+                    const palette = [
+                      'bg-sky-600 hover:bg-sky-700 text-white',
+                      'bg-amber-500 hover:bg-amber-600 text-white',
+                      'bg-violet-600 hover:bg-violet-700 text-white',
+                      'bg-rose-600 hover:bg-rose-700 text-white',
+                    ];
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handlePickAnswer(opt)}
+                        className={`min-h-[68px] px-4 py-3 rounded-2xl font-display text-base sm:text-lg font-bold leading-snug text-left shadow-sm active:scale-95 transition-transform cursor-pointer ${
+                          palette[idx % palette.length]
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
@@ -820,7 +862,9 @@ export function PlayerView({
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
                 {roomState!.phase === 'ROUND_SUMMARY'
-                  ? 'Koniec 1. etapu!'
+                  ? roomState!.tournamentStage === 1
+                    ? 'Koniec 1. etapu!'
+                    : 'Koniec 2. etapu!'
                   : myRank === 1
                     ? 'Gratulacje! Wygrywasz grę!'
                     : `Zajmujesz ${myRank}. miejsce!`}
@@ -843,8 +887,17 @@ export function PlayerView({
                 onClick={onNextStage}
                 className="w-full min-h-[56px] rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-display text-lg font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Music className="w-5 h-5" />
-                <span>Rozpocznij 2. etap: Zgadnij nutę</span>
+                {roomState!.tournamentStage === 1 ? (
+                  <>
+                    <Music className="w-5 h-5" />
+                    <span>Rozpocznij 2. etap: Zgadnij nutę</span>
+                  </>
+                ) : (
+                  <>
+                    <Signpost className="w-5 h-5" />
+                    <span>Rozpocznij 3. etap: Znaki drogowe</span>
+                  </>
+                )}
               </button>
             )}
 
@@ -854,7 +907,7 @@ export function PlayerView({
                   <div className="text-xs font-semibold text-slate-500">
                     Wybierz następną minigrę
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {MODE_OPTIONS.map((opt) => {
                       const active = roomState!.selectedMode === opt.id;
                       return (

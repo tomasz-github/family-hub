@@ -19,6 +19,7 @@ import { playMusicalNote, playRevealChime, unlockAudio } from '../utils/sound.ts
 import { MusicStaff } from './MusicStaff.tsx';
 import { PlayerAvatarIcon } from './PlayerAvatarIcon.tsx';
 import { QrCodeSvg } from './QrCodeSvg.tsx';
+import { RoadSignSvg } from './RoadSignSvg.tsx';
 
 interface TvViewProps {
   roomState: PublicRoomState | null;
@@ -37,9 +38,13 @@ const MODE_LABELS: Record<GameMode, { title: string; subtitle: string }> = {
     title: 'Zgadnij nutę (C-dur)',
     subtitle: '10 pytań · pięciolinia C4–H5 · 15 s na odpowiedź',
   },
+  ROAD_SIGNS: {
+    title: 'Znaki drogowe (30 najważniejszych)',
+    subtitle: '10 pytań · znaki A, B, C, D · 12 s na odpowiedź',
+  },
   TOURNAMENT: {
-    title: 'Wielki Turniej (obie gry)',
-    subtitle: 'Etap 1: Tabliczka mnożenia · Etap 2: Zgadnij nutę C-dur',
+    title: 'Wielki Turniej (3 gry)',
+    subtitle: 'Etap 1: Mnożenie · Etap 2: Nuty C-dur · Etap 3: Znaki drogowe',
   },
 };
 
@@ -416,7 +421,9 @@ export function TvView({
                   <span>
                     {currentQuestion.minigame === 'MULTIPLICATION'
                       ? 'Tabliczka mnożenia'
-                      : 'Zgadnij nutę (C-dur)'}
+                      : currentQuestion.minigame === 'MUSIC_NOTES'
+                        ? 'Zgadnij nutę (C-dur)'
+                        : 'Znaki drogowe'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-num text-slate-900">
@@ -425,7 +432,7 @@ export function TvView({
                   {roomState.tournamentStage && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>Etap {roomState.tournamentStage} z 2</span>
+                      <span>Etap {roomState.tournamentStage} z 3</span>
                     </>
                   )}
                 </div>
@@ -519,7 +526,7 @@ export function TvView({
                     })}
                   </div>
                 </div>
-              ) : (
+              ) : currentQuestion.minigame === 'MUSIC_NOTES' ? (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                     <p className="text-lg font-semibold text-slate-700">
@@ -556,6 +563,55 @@ export function TvView({
                       </span>
                     </div>
                   )}
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-base font-medium text-slate-500">
+                      Co oznacza ten polski znak drogowy? Wybierz odpowiedź na telefonie
+                    </p>
+                    {isResultPhase && (
+                      <div className="font-mono-num text-sm font-bold text-emerald-700">
+                        Znak {currentQuestion.signCode}
+                      </div>
+                    )}
+                  </div>
+
+                  <RoadSignSvg code={currentQuestion.signCode} size={220} />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-4xl mx-auto">
+                    {currentQuestion.options.map((opt, idx) => {
+                      const isCorrect =
+                        isResultPhase && opt === currentQuestion.correctAnswer;
+                      const isDimmed =
+                        isResultPhase && opt !== currentQuestion.correctAnswer;
+                      const bgAccents = [
+                        'bg-sky-50 border-sky-200 text-sky-900',
+                        'bg-amber-50 border-amber-200 text-amber-900',
+                        'bg-violet-50 border-violet-200 text-violet-900',
+                        'bg-rose-50 border-rose-200 text-rose-900',
+                      ];
+                      return (
+                        <div
+                          key={opt}
+                          className={`rounded-2xl border-2 py-4 px-5 flex items-center justify-between gap-3 text-left transition-opacity ${
+                            isCorrect
+                              ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                              : isDimmed
+                                ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-50'
+                                : bgAccents[idx % bgAccents.length]
+                          }`}
+                        >
+                          <span className="font-display text-xl sm:text-2xl font-bold leading-snug">
+                            {opt}
+                          </span>
+                          {isCorrect && (
+                            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -685,7 +741,9 @@ export function TvView({
               <h1 className="font-display text-4xl font-extrabold text-slate-900">
                 {roomState.phase === 'FINAL_PODIUM'
                   ? 'Wielki Finał — Wyniki gry'
-                  : 'Koniec 1. etapu — Tabliczka mnożenia'}
+                  : roomState.tournamentStage === 1
+                    ? 'Koniec 1. etapu — Tabliczka mnożenia'
+                    : 'Koniec 2. etapu — Zgadnij nutę'}
               </h1>
               <p className="text-slate-600 text-base">
                 {roomState.phase === 'FINAL_PODIUM'
@@ -693,8 +751,10 @@ export function TvView({
                     ? `Gospodarz ${hostPlayer.name} może wybrać kolejną grę na swoim telefonie.`
                     : 'Dziękujemy za wspólną rozgrywkę.'
                   : hostPlayer
-                    ? `Gospodarz ${hostPlayer.name} może uruchomić 2. etap (Zgadnij nutę C-dur) na swoim telefonie.`
-                    : 'Przygotowanie do drugiego etapu…'}
+                    ? roomState.tournamentStage === 1
+                      ? `Gospodarz ${hostPlayer.name} może uruchomić 2. etap (Zgadnij nutę C-dur) na swoim telefonie.`
+                      : `Gospodarz ${hostPlayer.name} może uruchomić 3. etap (Znaki drogowe) na swoim telefonie.`
+                    : 'Przygotowanie do kolejnego etapu…'}
               </p>
             </div>
 
