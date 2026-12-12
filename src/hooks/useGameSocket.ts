@@ -166,6 +166,10 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
 
   useEffect(() => {
     shouldReconnectRef.current = true;
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
     connect();
     const heartbeat = window.setInterval(() => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -183,7 +187,7 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
         wsRef.current = null;
       }
     };
-  }, [connect]);
+  }, [connect, mode]);
 
   const joinAsPlayer = useCallback(
     (roomCode: string, name: string, avatar: PlayerAvatar) => {
@@ -252,6 +256,7 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
   );
 
   const leavePlayerSession = useCallback(() => {
+    send({ type: 'player:leave' });
     try {
       sessionStorage.removeItem(PLAYER_ROOM_KEY);
       sessionStorage.removeItem(PLAYER_TOKEN_KEY);
@@ -261,7 +266,7 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
     }
     setPlayerId(null);
     setRoomState(null);
-  }, []);
+  }, [send]);
 
   const clearError = useCallback(() => setErrorMessage(null), []);
 

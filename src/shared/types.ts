@@ -98,6 +98,7 @@ export type ClientMessage =
   | { type: 'tv:reset_game' }
   | { type: 'player:join'; roomCode: string; name: string; avatar: PlayerAvatar; playerToken?: string }
   | { type: 'player:reconnect'; roomCode: string; playerToken: string }
+  | { type: 'player:leave' }
   | { type: 'host:set_expected_players'; count: number }
   | { type: 'host:select_mode'; mode: GameMode }
   | { type: 'host:start_game'; resetScores?: boolean }

@@ -602,9 +602,16 @@ function handleMessage(ws: WebSocket, raw: string): void {
       }
     }
 
+    if (room.phase !== 'LOBBY') {
+      sendJson(ws, {
+        type: 'room:error',
+        message: 'Gra już trwa. Poczekaj na powrót do poczekalni.',
+      });
+      return;
+    }
+
     const connectedCount = Array.from(room.players.values()).filter((p) => p.connected).length;
     if (
-      room.phase === 'LOBBY' &&
       room.expectedPlayers !== null &&
       connectedCount >= room.expectedPlayers
     ) {
@@ -670,6 +677,25 @@ function handleMessage(ws: WebSocket, raw: string): void {
   if (!room) return;
   const player = room.players.get(ctx.playerId);
   if (!player) return;
+
+  if (msg.type === 'player:leave') {
+    if (player.hostGraceTimer) {
+      clearTimeout(player.hostGraceTimer);
+      player.hostGraceTimer = null;
+    }
+    if (room.phase === 'LOBBY') {
+      room.players.delete(player.id);
+    } else {
+      player.connected = false;
+      player.ws = null;
+    }
+    if (room.hostPlayerId === player.id) {
+      ensureValidHost(room);
+    }
+    socketContexts.set(ws, { role: null, roomCode: null, playerId: null });
+    broadcastRoomState(room);
+    return;
+  }
 
   if (msg.type === 'host:set_expected_players') {
     if (room.hostPlayerId !== player.id) return;
