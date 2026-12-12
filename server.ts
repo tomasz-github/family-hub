@@ -102,6 +102,8 @@ interface InternalRoom {
   currentQuestionIndex: number;
   questionStartedAt: number;
   questionEndsAt: number;
+  firstCorrectPlayerId: string | null;
+  firstCorrectElapsedMs: number | null;
   questionTimer: NodeJS.Timeout | null;
   advanceTimer: NodeJS.Timeout | null;
   earlyFinishTimer: NodeJS.Timeout | null;
@@ -270,6 +272,17 @@ function toPublicState(room: InternalRoom): PublicRoomState {
   ) {
     const q = room.questions[room.currentQuestionIndex];
     const reveal = room.phase === 'QUESTION_RESULT';
+    const firstPlayer =
+      reveal && room.firstCorrectPlayerId
+        ? room.players.get(room.firstCorrectPlayerId) ?? null
+        : null;
+    const revealMeta = reveal
+      ? {
+          firstCorrectPlayerId: firstPlayer?.id ?? null,
+          firstCorrectPlayerName: firstPlayer?.name ?? null,
+          firstCorrectElapsedMs: firstPlayer ? room.firstCorrectElapsedMs : null,
+        }
+      : {};
     if (q.minigame === 'MULTIPLICATION') {
       currentQuestion = {
         index: q.index,
@@ -282,6 +295,7 @@ function toPublicState(room: InternalRoom): PublicRoomState {
         b: q.b,
         options: q.options,
         ...(reveal ? { correctAnswer: q.correctAnswer } : {}),
+        ...revealMeta,
       };
     } else {
       currentQuestion = {
@@ -295,6 +309,7 @@ function toPublicState(room: InternalRoom): PublicRoomState {
         frequencyHz: q.frequencyHz,
         options: q.options,
         ...(reveal ? { correctAnswer: q.correctAnswer, correctNoteId: q.noteId } : {}),
+        ...revealMeta,
       };
     }
   }
@@ -362,6 +377,8 @@ function startQuestion(room: InternalRoom, index: number): void {
   room.phase = 'QUESTION';
   room.questionStartedAt = now;
   room.questionEndsAt = now + q.durationMs;
+  room.firstCorrectPlayerId = null;
+  room.firstCorrectElapsedMs = null;
 
   room.questionTimer = setTimeout(() => {
     finishQuestion(room);
@@ -392,7 +409,7 @@ function finishQuestion(room: InternalRoom): void {
     } else {
       finishMinigameStage(room);
     }
-  }, 3600);
+  }, 4000);
 }
 
 function finishMinigameStage(room: InternalRoom): void {
@@ -423,6 +440,8 @@ function resetRoomToLobby(room: InternalRoom, resetScores: boolean): void {
   room.tournamentStage = null;
   room.questions = [];
   room.currentQuestionIndex = -1;
+  room.firstCorrectPlayerId = null;
+  room.firstCorrectElapsedMs = null;
   if (resetScores) {
     for (const p of room.players.values()) {
       p.score = 0;
@@ -491,6 +510,8 @@ function handleMessage(ws: WebSocket, raw: string): void {
         currentQuestionIndex: -1,
         questionStartedAt: 0,
         questionEndsAt: 0,
+        firstCorrectPlayerId: null,
+        firstCorrectElapsedMs: null,
         questionTimer: null,
         advanceTimer: null,
         earlyFinishTimer: null,
@@ -790,6 +811,10 @@ function handleMessage(ws: WebSocket, raw: string): void {
     player.lastCorrect = isCorrect;
     if (isCorrect) {
       const elapsedMs = Math.max(0, now - room.questionStartedAt);
+      if (room.firstCorrectPlayerId === null) {
+        room.firstCorrectPlayerId = player.id;
+        room.firstCorrectElapsedMs = elapsedMs;
+      }
       const remainingRatio = Math.max(0, Math.min(1, (q.durationMs - elapsedMs) / q.durationMs));
       const points = 500 + Math.round(500 * remainingRatio);
       player.lastDelta = points;

@@ -60,6 +60,9 @@ export interface MultiplicationQuestionPublic {
   b: number;
   options: number[];
   correctAnswer?: number;
+  firstCorrectPlayerId?: string | null;
+  firstCorrectPlayerName?: string | null;
+  firstCorrectElapsedMs?: number | null;
 }
 
 export interface MusicNoteQuestionPublic {
@@ -74,6 +77,9 @@ export interface MusicNoteQuestionPublic {
   options: NoteLetter[];
   correctAnswer?: NoteLetter;
   correctNoteId?: NoteId;
+  firstCorrectPlayerId?: string | null;
+  firstCorrectPlayerName?: string | null;
+  firstCorrectElapsedMs?: number | null;
 }
 
 export type QuestionPublic = MultiplicationQuestionPublic | MusicNoteQuestionPublic;

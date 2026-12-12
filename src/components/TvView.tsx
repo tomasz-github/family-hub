@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type { GameMode, PublicRoomState } from '../shared/types.ts';
 import { useCountdown } from '../hooks/useCountdown.ts';
@@ -557,57 +558,117 @@ export function TvView({
                   )}
                 </div>
               )}
+
+              {/* First Correct Player Banner */}
+              {isResultPhase && (
+                <div className="mt-7 pt-6 border-t border-slate-100 flex justify-center">
+                  {currentQuestion.firstCorrectPlayerName ? (
+                    (() => {
+                      const firstPlayer = roomState.players.find(
+                        (p) => p.id === currentQuestion.firstCorrectPlayerId,
+                      );
+                      const secondsText =
+                        currentQuestion.firstCorrectElapsedMs !== null &&
+                        currentQuestion.firstCorrectElapsedMs !== undefined
+                          ? `${(currentQuestion.firstCorrectElapsedMs / 1000).toFixed(1)} s`
+                          : null;
+                      return (
+                        <div className="inline-flex flex-wrap items-center justify-center gap-3 px-6 py-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-slate-900">
+                          <Zap className="w-6 h-6 text-amber-500 shrink-0" />
+                          {firstPlayer && (
+                            <PlayerAvatarIcon
+                              avatar={firstPlayer.avatar}
+                              color={firstPlayer.color}
+                              size={36}
+                            />
+                          )}
+                          <span className="font-display text-xl sm:text-2xl font-extrabold">
+                            Pierwszy poprawnie: {currentQuestion.firstCorrectPlayerName}
+                          </span>
+                          {secondsText && (
+                            <span className="font-mono-num text-base font-bold text-amber-800">
+                              · {secondsText}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <div className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600 text-base font-semibold">
+                      <XCircle className="w-5 h-5 text-slate-400" />
+                      <span>Nikt nie odpowiedział poprawnie w tym pytaniu</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Players Live Response Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-              {roomState.players.map((player) => (
-                <div
-                  key={player.id}
-                  className={`rounded-2xl border p-3.5 bg-white flex items-center gap-3 ${
-                    isResultPhase
-                      ? player.lastCorrect
-                        ? 'border-emerald-400 bg-emerald-50/50'
-                        : 'border-slate-200'
-                      : player.answeredCurrent
-                        ? 'border-sky-400 bg-sky-50/50'
-                        : 'border-slate-200'
-                  }`}
-                >
-                  <PlayerAvatarIcon
-                    avatar={player.avatar}
-                    color={player.color}
-                    size={40}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold text-sm text-slate-900 truncate">
-                      {player.name}
-                    </div>
-                    <div className="font-mono-num text-xs font-semibold text-slate-600">
-                      {player.score} pkt
-                    </div>
-                    <div className="text-xs font-semibold mt-0.5 flex items-center gap-1">
-                      {isResultPhase ? (
-                        player.lastCorrect ? (
-                          <span className="text-emerald-700 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />+
-                            {player.lastDelta}
-                          </span>
+              {roomState.players.map((player) => {
+                const isFirstCorrect =
+                  isResultPhase &&
+                  currentQuestion.firstCorrectPlayerId === player.id;
+                return (
+                  <div
+                    key={player.id}
+                    className={`rounded-2xl border p-3.5 bg-white flex items-center gap-3 ${
+                      isFirstCorrect
+                        ? 'border-amber-400 bg-amber-50/70'
+                        : isResultPhase
+                          ? player.lastCorrect
+                            ? 'border-emerald-400 bg-emerald-50/50'
+                            : 'border-slate-200'
+                          : player.answeredCurrent
+                            ? 'border-sky-400 bg-sky-50/50'
+                            : 'border-slate-200'
+                    }`}
+                  >
+                    <PlayerAvatarIcon
+                      avatar={player.avatar}
+                      color={player.color}
+                      size={40}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-1">
+                        <span className="truncate">{player.name}</span>
+                        {isFirstCorrect && (
+                          <Zap
+                            className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                            aria-label="Pierwszy poprawnie"
+                          />
+                        )}
+                      </div>
+                      <div className="font-mono-num text-xs font-semibold text-slate-600">
+                        {player.score} pkt
+                      </div>
+                      <div className="text-xs font-semibold mt-0.5 flex items-center gap-1">
+                        {isResultPhase ? (
+                          player.lastCorrect ? (
+                            <span
+                              className={`${
+                                isFirstCorrect ? 'text-amber-700' : 'text-emerald-700'
+                              } inline-flex items-center gap-1`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {isFirstCorrect ? '1.! ' : ''}+{player.lastDelta}
+                            </span>
+                          ) : (
+                            <span className="text-rose-600 inline-flex items-center gap-1">
+                              <XCircle className="w-3.5 h-3.5" />
+                              {player.lastAnswer === null ? 'Czas' : 'Błąd'}
+                            </span>
+                          )
+                        ) : player.answeredCurrent ? (
+                          <span className="text-sky-700">Odpowiedział</span>
                         ) : (
-                          <span className="text-rose-600 inline-flex items-center gap-1">
-                            <XCircle className="w-3.5 h-3.5" />
-                            {player.lastAnswer === null ? 'Czas' : 'Błąd'}
-                          </span>
-                        )
-                      ) : player.answeredCurrent ? (
-                        <span className="text-sky-700">Odpowiedział</span>
-                      ) : (
-                        <span className="text-slate-400">Myśli…</span>
-                      )}
+                          <span className="text-slate-400">Myśli…</span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : (
