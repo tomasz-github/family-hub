@@ -167,8 +167,14 @@ export function useGameSocket({ mode, initialRoomCode }: UseGameSocketOptions) {
   useEffect(() => {
     shouldReconnectRef.current = true;
     connect();
+    const heartbeat = window.setInterval(() => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'ping' }));
+      }
+    }, 25_000);
     return () => {
       shouldReconnectRef.current = false;
+      window.clearInterval(heartbeat);
       if (reconnectTimerRef.current) {
         window.clearTimeout(reconnectTimerRef.current);
       }

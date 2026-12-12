@@ -870,6 +870,15 @@ async function startServer(): Promise<void> {
     });
   });
 
+  // Periodic WebSocket heartbeat to keep connections alive behind cloud proxies
+  setInterval(() => {
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.ping();
+      }
+    }
+  }, 25_000);
+
   // Periodic stale room cleanup (2 hours inactivity)
   setInterval(() => {
     const cutoff = Date.now() - 2 * 60 * 60 * 1000;
@@ -882,7 +891,10 @@ async function startServer(): Promise<void> {
   }, 15 * 60 * 1000);
 
   const distDir = path.resolve(__dirname, 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
+  const isProd =
+    (process.env.NODE_ENV === 'production' ||
+      process.env.npm_lifecycle_event === 'start') &&
+    fs.existsSync(distDir);
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
